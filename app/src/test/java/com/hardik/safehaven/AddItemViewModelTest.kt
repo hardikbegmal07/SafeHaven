@@ -6,7 +6,9 @@ import com.hardik.safehaven.domain.usecase.AddItemUseCase
 import com.hardik.safehaven.domain.usecase.GetItemByIdUseCase
 import com.hardik.safehaven.domain.usecase.UpdateItemUseCase
 import com.hardik.safehaven.domain.usecase.ValidateItemUseCase
+import com.hardik.safehaven.domain.validation.ValidationResult
 import com.hardik.safehaven.feature_add.AddItemViewModel
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -14,6 +16,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
@@ -159,4 +162,67 @@ class AddItemViewModelTest {
 
         }
 
+
+    // selecting a new image
+    @Test
+    fun addItemViewModel_imageSelected_updatesImageData() =
+        runTest(mainDispatcherRule.testDispatcher) {
+
+            // Arrange
+            val imageBytes = byteArrayOf(1, 2, 3, 4)
+            val mimeType = "image/jpeg"
+
+            viewModel = AddItemViewModel(
+                addItemUseCase,
+                updateItemUseCase,
+                validateItemUseCase,
+                getItemByIdUseCase
+            )
+
+            // Act
+            viewModel.imageSelected(imageBytes, mimeType)
+
+            // Assert
+            // The ViewModel removes the old image preview
+            // after a new image has been selected.
+            assertNull(viewModel.existingImageData)
+        }
+
+    // Validation failure should not save the item
+    @Test
+    fun addItemViewModel_validationFails_returnsError() =
+        runTest(mainDispatcherRule.testDispatcher) {
+
+            // Arrange
+            viewModel = AddItemViewModel(
+                addItemUseCase,
+                updateItemUseCase,
+                validateItemUseCase,
+                getItemByIdUseCase
+            )
+
+            viewModel.title = ""
+            viewModel.content = ""
+
+            every {
+                validateItemUseCase("", "")
+            } returns ValidationResult.Error("Title is required")
+
+            var successCalled = false
+
+            // Act
+            viewModel.saveItem {
+                successCalled = true
+            }
+
+            advanceUntilIdle()
+
+            // Assert
+            assertEquals("Title is required", viewModel.error.value)
+            assertFalse(successCalled)
+
+            coVerify(exactly = 0) {
+                addItemUseCase(any())
+            }
+        }
 }
