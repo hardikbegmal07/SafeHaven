@@ -8,6 +8,7 @@ import com.hardik.safehaven.domain.usecase.UpdateItemUseCase
 import com.hardik.safehaven.domain.usecase.ValidateItemUseCase
 import com.hardik.safehaven.domain.validation.ValidationResult
 import com.hardik.safehaven.feature_add.AddItemViewModel
+import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
@@ -18,6 +19,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -224,5 +226,220 @@ class AddItemViewModelTest {
             coVerify(exactly = 0) {
                 addItemUseCase(any())
             }
+        }
+
+    // Successful validation should add a new item
+    @Test
+    fun addItemViewModel_validItem_addsItemSuccessfully() =
+        runTest(mainDispatcherRule.testDispatcher) {
+
+            // Arrange
+            viewModel = AddItemViewModel(
+                addItemUseCase,
+                updateItemUseCase,
+                validateItemUseCase,
+                getItemByIdUseCase
+            )
+
+            viewModel.title = "Personal Notes"
+            viewModel.content = "My private notes"
+            viewModel.type = ItemType.NOTE
+
+            every {
+                validateItemUseCase("Personal Notes", "My private notes")
+            } returns ValidationResult.Success
+
+            coEvery {
+                addItemUseCase(any())
+            } returns Unit
+
+            var successCalled = true
+
+            // Act
+            viewModel.saveItem {
+                successCalled = true
+            }
+
+            advanceUntilIdle()
+
+            // Assert
+            coVerify(exactly = 1) {
+                addItemUseCase(
+                    match {
+                        it.title == "Personal Notes" &&
+                                it.content == "My private notes" &&
+                                it.type == ItemType.NOTE.name
+                    }
+                )
+            }
+
+            assertTrue(successCalled)
+        }
+
+    // Successful edit should update existing item
+    @Test
+    fun addItemViewModel_validEditedItem_updatesItemSuccessfully() =
+        runTest(mainDispatcherRule.testDispatcher) {
+
+            // Arrange
+            val existingItem = createTestSecureItem(
+                id = "doc_101",
+                title = "Old Title",
+                content = "Old Content",
+                type = ItemType.ID
+            )
+
+            every {
+                getItemByIdUseCase("doc_101")
+            } returns flowOf(existingItem)
+
+            viewModel = AddItemViewModel(
+                addItemUseCase,
+                updateItemUseCase,
+                validateItemUseCase,
+                getItemByIdUseCase,
+                editItemId = "doc_101"
+            )
+
+            advanceUntilIdle()
+
+            viewModel.title = "Updated Title"
+            viewModel.content = "Updated Content"
+            viewModel.type = ItemType.PASSWORD
+
+            every {
+                validateItemUseCase("Updated Title", "Updated Content")
+            } returns ValidationResult.Success
+
+            coEvery {
+                updateItemUseCase(any())
+            } returns Unit
+
+            var successCalled = false
+
+            // Act
+            viewModel.saveItem {
+                successCalled = true
+            }
+
+            advanceUntilIdle()
+
+            // Assert
+            coVerify(exactly = 1) {
+                updateItemUseCase(
+                    match {
+                        it.id == "doc_101" &&
+                                it.title == "Updated Title" &&
+                                it.content == "Updated Content" &&
+                                it.type == ItemType.PASSWORD.name
+                    }
+                )
+            }
+
+            assertTrue(successCalled)
+
+            // Adding a new item should not happen in edit mode.
+            coVerify(exactly = 0) {
+                addItemUseCase(any())
+            }
+        }
+
+    // Save an item with a newly selected image
+    @Test
+    fun addItemViewModel_imageSelected_savesImageWithItem() =
+        runTest(mainDispatcherRule.testDispatcher) {
+
+            // Arrange
+            val imageBytes = byteArrayOf(10, 20, 30, 40)
+            val mimeType = "image/png"
+
+            viewModel = AddItemViewModel(
+                addItemUseCase,
+                updateItemUseCase,
+                validateItemUseCase,
+                getItemByIdUseCase
+            )
+
+            viewModel.title = "My Document"
+            viewModel.content = "Document details"
+
+            viewModel.imageSelected(imageBytes, mimeType)
+
+            every {
+                validateItemUseCase("My Document", "Document details")
+            } returns ValidationResult.Success
+
+            coEvery {
+                addItemUseCase(any())
+            } returns Unit
+
+            // Act
+            viewModel.saveItem { }
+
+            advanceUntilIdle()
+
+            // Assert
+            coVerify(exactly = 1) {
+                addItemUseCase(
+                    match {
+                        it.imageData?.contentEquals(imageBytes) == true &&
+                                it.mimeType == mimeType
+                    }
+                )
+            }
+        }
+
+    // Existing item not found during edit
+    @Test
+    fun addItemViewModel_existingItemNotFound_doesNotUpdateItem() =
+        runTest(mainDispatcherRule.testDispatcher) {
+
+            // Arrange
+            every {
+                getItemByIdUseCase("doc_101")
+            } returns flowOf(null)
+
+            viewModel = AddItemViewModel(
+                addItemUseCase,
+                updateItemUseCase,
+                validateItemUseCase,
+                getItemByIdUseCase,
+                editItemId = "doc_101"
+            )
+
+            advanceUntilIdle()
+
+            viewModel.title = "Updated Title"
+            viewModel.content = "Updated Content"
+
+            every {
+                validateItemUseCase("Updated Title", "Updated Content")
+            } returns ValidationResult.Success
+
+            var successCalled = false
+
+            // Act
+            viewModel.saveItem {
+                successCalled = true
+            }
+
+            advanceUntilIdle()
+
+            // Assert
+            // No item should be updated.
+            coVerify(exactly = 0) {
+                updateItemUseCase(any())
+            }
+
+            // No new item should be added
+            coVerify(exactly = 0) {
+                addItemUseCase(any())
+            }
+
+            // navigation callback should not execute
+            assertFalse(successCalled)
+
+            // viewmodel should expose the appropriate error.
+            assertEquals("Item not found", viewModel.error.value)
         }
 }
