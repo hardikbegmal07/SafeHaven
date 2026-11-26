@@ -11,7 +11,12 @@ import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -50,7 +55,7 @@ class ViewItemViewModelTest {
         )
     }
 
-    // Initial state should be Loading
+    // TEST 1: Initial state should be Loading
     @Test
     fun viewItemViewModel_initialState_returnsLoading() =
         runTest(mainDispatcherRule.testDispatcher) {
@@ -69,6 +74,91 @@ class ViewItemViewModelTest {
 
             // Assert
             assertTrue(viewModel.uiState.value is UiState.Loading)
+        }
+
+    // TEST 2: Item available should return Success
+    @Test
+    fun viewItemViewModel_itemAvailable_returnsSuccessState() =
+        runTest(mainDispatcherRule.testDispatcher) {
+
+            // Arrange
+            val testItem = createTestSecureItem(
+                id = testItemId,
+                title = "Passport",
+                type = ItemType.ID
+            )
+
+            every {
+                getItemByIdUseCase(testItemId)
+            } returns flowOf(testItem)
+
+            viewModel = ViewItemViewModel(
+                testItemId,
+                getItemByIdUseCase,
+                deleteItemUseCase
+            )
+
+            val job = backgroundScope.launch(
+                UnconfinedTestDispatcher(testScheduler)
+            ) {
+                viewModel.uiState.collect { }
+            }
+
+            // Act
+            advanceUntilIdle()
+
+            // Assert
+            val state = viewModel.uiState.value
+
+            assertTrue(state is UiState.Success)
+
+            val result = (state as UiState.Success).data
+
+            assertEquals(testItemId, result.id)
+            assertEquals("Passport", result.title)
+            assertEquals("Test content", result.content)
+            assertEquals(ItemType.ID.name, result.type)
+
+            job.cancel()
+
+        }
+
+    // TEST 3: Item not available should return Error
+    @Test
+    fun viewItemViewModel_itemNotFound_returnsErrorState() =
+        runTest(mainDispatcherRule.testDispatcher) {
+
+            // Arrange
+            every {
+                getItemByIdUseCase(testItemId)
+            } returns flowOf(null)
+
+            viewModel = ViewItemViewModel(
+                testItemId,
+                getItemByIdUseCase,
+                deleteItemUseCase
+            )
+
+            val job = backgroundScope.launch(
+                UnconfinedTestDispatcher(testScheduler)
+            ) {
+                viewModel.uiState.collect { }
+            }
+
+            // Act
+            advanceUntilIdle()
+
+            // Assert
+            val state = viewModel.uiState.value
+
+            assertTrue(state is UiState.Error)
+
+            assertEquals(
+                "Item not found",
+                (state as UiState.Error).message
+            )
+
+            job.cancel()
         }
 
 }
