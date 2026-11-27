@@ -6,7 +6,11 @@ import com.hardik.safehaven.domain.model.SecureItem
 import com.hardik.safehaven.domain.usecase.DeleteItemUseCase
 import com.hardik.safehaven.domain.usecase.GetItemByIdUseCase
 import com.hardik.safehaven.feature_view.ViewItemViewModel
+import io.mockk.Runs
+import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
+import io.mockk.just
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -159,6 +163,156 @@ class ViewItemViewModelTest {
             )
 
             job.cancel()
+        }
+
+    // TEST 4: delete item should call DeleteItemUseCase
+    @Test
+    fun viewItemViewModel_deleteItem_callsDeleteItemUseCase() =
+        runTest(mainDispatcherRule.testDispatcher) {
+
+            // Arrange
+            coEvery {
+                deleteItemUseCase(testItemId)
+            } just Runs
+
+            every {
+                getItemByIdUseCase(testItemId)
+            } returns flowOf(createTestSecureItem())
+
+            viewModel = ViewItemViewModel(
+                testItemId,
+                getItemByIdUseCase,
+                deleteItemUseCase
+            )
+
+            // Act
+            viewModel.deleteItem()
+
+            advanceUntilIdle()
+
+            // Assert
+            coVerify(exactly = 1) {
+                deleteItemUseCase(testItemId)
+            }
+
+        }
+
+    // TEST 5: Delete item should use the correct item ID
+    @Test
+    fun viewItemViewModel_deleteItem_usesCorrectItemId() =
+        runTest(mainDispatcherRule.testDispatcher) {
+
+            // Arrange
+            val anotherItemId = "doc_202"
+
+            coEvery {
+                deleteItemUseCase(anotherItemId)
+            } just Runs
+
+            every {
+                getItemByIdUseCase(anotherItemId)
+            } returns flowOf(createTestSecureItem(id = anotherItemId))
+
+            viewModel = ViewItemViewModel(
+                anotherItemId,
+                getItemByIdUseCase,
+                deleteItemUseCase
+            )
+
+            // Act
+            viewModel.deleteItem()
+
+            advanceUntilIdle()
+
+            // Assert
+            coVerify(exactly = 1) {
+                deleteItemUseCase(anotherItemId)
+            }
+        }
+
+    // TEST 6: Flow emits updated item should return updated Success
+    @Test
+    fun viewItemViewModel_itemUpdated_returnsUpdatedSuccessState() =
+        runTest(mainDispatcherRule.testDispatcher) {
+
+            // Arrange
+            val initialItem = createTestSecureItem(
+                id = testItemId,
+                title = "Passport"
+            )
+
+            val updatedItem = createTestSecureItem(
+                id = testItemId,
+                title = "Updated Passport"
+            )
+
+            every {
+                getItemByIdUseCase(testItemId)
+            } returns flowOf(initialItem, updatedItem)
+
+            viewModel = ViewItemViewModel(
+                testItemId,
+                getItemByIdUseCase,
+                deleteItemUseCase
+            )
+
+            val job = backgroundScope.launch(
+                UnconfinedTestDispatcher(testScheduler)
+            ) {
+                viewModel.uiState.collect { }
+            }
+
+            // Act
+            advanceUntilIdle()
+
+            // Assert
+            val state = viewModel.uiState.value
+
+            assertTrue(state is UiState.Success)
+
+            val result = (state as UiState.Success).data
+
+            assertEquals("Updated Passport", result.title)
+
+            job.cancel()
+        }
+
+    @Test
+    fun viewItemViewModel_database_ThrowsException_returnsErrorState() =
+        runTest(mainDispatcherRule.testDispatcher) {
+
+            // Arrange
+            every {
+                getItemByIdUseCase(testItemId)
+            } returns flow { throw RuntimeException("Database failure") }
+
+            viewModel = ViewItemViewModel(
+                testItemId,
+                getItemByIdUseCase,
+                deleteItemUseCase
+            )
+
+            val job = backgroundScope.launch(
+                UnconfinedTestDispatcher(testScheduler)
+            ) {
+                viewModel.uiState.collect { }
+            }
+
+            // Act
+            advanceUntilIdle()
+
+            // Assert
+            val state = viewModel.uiState.value
+
+            assertTrue(state is UiState.Error)
+
+            assertEquals(
+                "Failed to load item",
+                (state as UiState.Error).message
+            )
+
+            job.cancel()
+
         }
 
 }
