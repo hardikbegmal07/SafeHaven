@@ -1,4 +1,4 @@
-package com.hardik.safehaven
+package com.hardik.safehaven.feature
 
 import com.hardik.safehaven.core.ui.state.UiState
 import com.hardik.safehaven.domain.model.ItemType
@@ -8,6 +8,7 @@ import com.hardik.safehaven.feature_home.HomeViewModel
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -206,7 +207,7 @@ class HomeViewModelTest {
             every {
                 getItemsUseCase()
             } returns flow {
-                kotlinx.coroutines.awaitCancellation()
+                awaitCancellation()
             }
 
             // Act

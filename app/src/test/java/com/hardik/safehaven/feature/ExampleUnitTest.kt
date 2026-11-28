@@ -1,4 +1,4 @@
-package com.hardik.safehaven
+package com.hardik.safehaven.feature
 
 import org.junit.Test
 

@@ -1,4 +1,4 @@
-package com.hardik.safehaven
+package com.hardik.safehaven.feature
 
 import com.hardik.safehaven.domain.model.ItemType
 import com.hardik.safehaven.domain.model.SecureItem
