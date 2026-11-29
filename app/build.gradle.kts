@@ -94,4 +94,5 @@ dependencies {
     testImplementation(libs.turbine)
     // Mocking dependencies
     testImplementation(libs.mockk)
+    testImplementation(kotlin("test"))
 }
