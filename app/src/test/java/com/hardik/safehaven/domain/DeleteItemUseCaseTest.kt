@@ -12,6 +12,8 @@ import kotlinx.coroutines.test.runTest
 import org.junit.runner.RunWith
 import org.junit.runners.JUnit4
 import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 @RunWith(JUnit4::class)
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -72,6 +74,29 @@ class DeleteItemUseCaseTest {
             }
         }
 
+    // TEST 3: Repository throws exception
+    @Test
+    fun deleteItemUseCase_repositoryThrowsException_propagatesException() =
+        runTest {
 
+            // Arrange
+            val itemId = "doc_101"
 
+            coEvery {
+                repository.deleteItem(itemId)
+            } throws RuntimeException("Delete failed")
+
+            deleteItemUseCase = DeleteItemUseCase(repository)
+
+            // Act + Assert
+            val exception = assertFailsWith<RuntimeException> {
+                deleteItemUseCase(itemId)
+            }
+
+            assertEquals("Delete failed", exception.message)
+
+            coVerify(exactly = 1) {
+                repository.deleteItem(itemId)
+            }
+        }
 }
