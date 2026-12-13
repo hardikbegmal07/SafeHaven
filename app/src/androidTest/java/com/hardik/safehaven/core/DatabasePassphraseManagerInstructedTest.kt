@@ -129,4 +129,37 @@ class DatabasePassphraseManagerInstructedTest {
             secondPassphrase
         )
     }
+
+    // TEST 5: Stored ciphertext should be decryptable
+    @Test
+    fun getOrCreatePassphrase_storedCiphertext_canBeDecrypted() {
+
+        val originalPassphrase =
+            passphraseManager.getOrCreatePassphrase()
+
+        val storedCipher = prefs.getString(
+            "encrypted_db_passphrase",
+            null
+        )!!
+
+        val storedIv = prefs.getString(
+            "encrypted_db_passphrase_iv",
+            null
+        )!!
+
+        val decryptedBase64 = cryptoManager.decrypt(
+            storedCipher,
+            storedIv
+        )
+
+        val decryptedPassphrase = Base64.decode(
+            decryptedBase64,
+            Base64.DEFAULT
+        )
+
+        assertArrayEquals(
+            originalPassphrase,
+            decryptedPassphrase
+        )
+    }
 }
