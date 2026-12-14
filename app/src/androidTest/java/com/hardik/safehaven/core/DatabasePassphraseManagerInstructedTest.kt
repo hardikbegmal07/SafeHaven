@@ -13,6 +13,7 @@ import junit.framework.TestCase.assertNotNull
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -161,5 +162,87 @@ class DatabasePassphraseManagerInstructedTest {
             originalPassphrase,
             decryptedPassphrase
         )
+    }
+
+    // TEST 6: Different generated passphrases after clearing storage
+    @Test
+    fun getOrCreatePassphrase_afterClearingStorage_generatesNewPassphrase() {
+
+        val firstPassphrase =
+            passphraseManager.getOrCreatePassphrase()
+
+        prefs.edit().clear().commit()
+
+        val secondPassphrase =
+            passphraseManager.getOrCreatePassphrase()
+
+        assertEquals(32, secondPassphrase.size)
+
+        assertFalse(
+            firstPassphrase.contentEquals(secondPassphrase)
+        )
+    }
+
+    // TEST 7: Corrupted ciphertext should fail
+    @Test
+    fun getOrCreatePassphrase_whenStoredCiphertextIsCorrupted_throwsException() {
+
+        passphraseManager.getOrCreatePassphrase()
+
+        val originalCipher = prefs.getString(
+            "encrypted_db_passphrase",
+            null
+        )!!
+
+        val cipherBytes = Base64.decode(
+            originalCipher,
+            Base64.DEFAULT
+        )
+
+        cipherBytes[0] = (
+                cipherBytes[0].toInt() xor 1
+                ).toByte()
+
+        val corruptedCipher = Base64.encodeToString(
+            cipherBytes,
+            Base64.DEFAULT
+        )
+
+        prefs.edit()
+            .putString("encrypted_db_passphrase", corruptedCipher)
+            .commit()
+
+        assertThrows(
+            IllegalArgumentException::class.java
+        ) {
+            passphraseManager.getOrCreatePassphrase()
+        }
+    }
+
+    // TEST 8: Verify IV is stored separately
+    @Test
+    fun getOrCreatePassphrase_storesIvSeparately() {
+
+        passphraseManager.getOrCreatePassphrase()
+
+        val storedCipher = prefs.getString(
+            "encrypted_db_passphrase",
+            null
+        )
+
+        val storedIv = prefs.getString(
+            "encrypted_db_passphrase_iv",
+            null
+        )
+
+        assertNotNull(storedCipher)
+        assertNotNull(storedIv)
+
+        val decodedIv = Base64.decode(
+            storedIv!!,
+            Base64.DEFAULT
+        )
+
+        assertEquals(12, decodedIv.size)
     }
 }
