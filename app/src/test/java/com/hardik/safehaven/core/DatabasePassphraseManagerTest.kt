@@ -14,6 +14,7 @@ import io.mockk.verify
 import junit.framework.TestCase.assertEquals
 import junit.framework.TestCase.assertFalse
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -136,6 +137,136 @@ class DatabasePassphraseManagerTest {
             prefs.getString("encrypted_db_passphrase_iv", null)
         )
 
+    }
+
+    // TEST 4: Retrieve existing passphrase
+    @Test
+    fun getOrCreatePassphrase_whenPassphraseExists_returnsDecryptedPassphrase() {
+
+        val originalPassphrase = ByteArray(32) { it.toByte() }
+
+        val encodedPassphrase = Base64.encodeToString(
+            originalPassphrase,
+            Base64.DEFAULT
+        )
+
+        prefs.edit()
+            .putString("encrypted_db_passphrase", "encrypted_data")
+            .putString("encrypted_db_passphrase_iv", "test_iv")
+            .commit()
+
+
+        every {
+            cryptoManager.decryptSafe("encrypted_data", "test_iv")
+        } returns CryptoResult.Success(encodedPassphrase)
+
+        val result = passphraseManager.getOrCreatePassphrase()
+
+        assertArrayEquals(originalPassphrase, result)
+
+        verify(exactly = 1) {
+            cryptoManager.decryptSafe("encrypted_data", "test_iv")
+        }
+
+        verify(exactly = 0) {
+            cryptoManager.encryptSafe(any())
+        }
+    }
+
+    // TEST 5: Passphrase should not be regenerated
+    @Test
+    fun getOrCreatePassphrase_whenCalledTwice_doesNotRegeneratePassphrase() {
+
+        val encryptedData = EncryptedData(
+            cipherText = "encrypted_data",
+            iv = "test_iv"
+        )
+
+        every {
+            cryptoManager.encryptSafe(any())
+        } returns CryptoResult.Success(encryptedData)
+
+        val firstPassphrase =
+            passphraseManager.getOrCreatePassphrase()
+
+        val encodedPassphrase = Base64.encodeToString(
+            firstPassphrase,
+            Base64.DEFAULT
+        )
+
+        every {
+            cryptoManager.decryptSafe("encrypted_data", "test_iv")
+        } returns CryptoResult.Success(encodedPassphrase)
+
+        val secondPassphrase =
+            passphraseManager.getOrCreatePassphrase()
+
+        assertArrayEquals(firstPassphrase, secondPassphrase)
+
+        verify(exactly = 1) {
+            cryptoManager.encryptSafe(any())
+        }
+    }
+
+    // TEST 6: Passphrase should persist across manager instances
+    @Test
+    fun getOrCreatePassphrase_acrossInstances_returnsSamePassphrase() {
+
+        every {
+            cryptoManager.encryptSafe(any())
+        } returns CryptoResult.Success(
+            EncryptedData("encrypted_data", "test_iv")
+        )
+
+        val firstManager = DatabasePassphraseManager(
+            context,
+            cryptoManager
+        )
+
+        val firstPassphrase =
+            firstManager.getOrCreatePassphrase()
+
+        val encodedPassphrase = Base64.encodeToString(
+            firstPassphrase,
+            Base64.DEFAULT
+        )
+
+        every {
+            cryptoManager.decryptSafe("encrypted_data", "test_iv")
+        } returns CryptoResult.Success(encodedPassphrase)
+
+        val secondManager = DatabasePassphraseManager(
+            context,
+            cryptoManager
+        )
+
+        val secondPassphrase =
+            secondManager.getOrCreatePassphrase()
+
+        assertArrayEquals(firstPassphrase, secondPassphrase)
+    }
+
+    // TEST 7: Missing ciphertext should generate new passphrase
+    @Test
+    fun getOrCreatePassphrase_whenCiphertextMissing_generatesNewPassphrase() {
+
+        prefs.edit()
+            .putString("encrypted_db_passphrase_iv", "test_iv")
+            .commit()
+
+        every {
+            cryptoManager.encryptSafe(any())
+        } returns CryptoResult.Success(
+            EncryptedData("new_encrypted_data", "new_iv")
+        )
+
+        val result = passphraseManager.getOrCreatePassphrase()
+
+        assertEquals(32, result.size)
+
+        verify(exactly = 1) {
+            cryptoManager.encryptSafe(any())
+        }
     }
 
 }
