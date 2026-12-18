@@ -15,10 +15,14 @@ import junit.framework.TestCase.assertEquals
 import junit.framework.TestCase.assertFalse
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertSame
 
 @RunWith(RobolectricTestRunner::class)
 class DatabasePassphraseManagerTest {
@@ -267,6 +271,114 @@ class DatabasePassphraseManagerTest {
         verify(exactly = 1) {
             cryptoManager.encryptSafe(any())
         }
+    }
+
+    // TEST 8: Missing IV should generate new passphrase
+    @Test
+    fun getOrCreatePassphrase_whenIvMissing_generatesNewPassphrase() {
+
+        prefs.edit()
+            .putString("encrypted_db_passphrase", "encrypted_data")
+            .commit()
+
+        every {
+            cryptoManager.encryptSafe(any())
+        } returns CryptoResult.Success(
+            EncryptedData("new_encrypted_data", "new_iv")
+        )
+
+        val result = passphraseManager.getOrCreatePassphrase()
+
+        assertEquals(32, result.size)
+
+        verify(exactly = 1) {
+            cryptoManager.encryptSafe(any())
+        }
+    }
+
+    // TEST 9: Encryption failure
+    @Test
+    fun getOrCreatePassphrase_whenEncryptionFails_throwsException() {
+
+        val exception = Exception("Encryption failed")
+
+        every {
+            cryptoManager.encryptSafe(any())
+        } returns CryptoResult.Error(exception)
+
+        val thrown = assertThrows(
+            IllegalStateException::class.java
+        ) {
+            passphraseManager.getOrCreatePassphrase()
+        }
+
+        assertEquals(
+            "Failed to encrypt DB passphrase",
+            thrown.message
+        )
+
+        assertSame(exception, thrown.cause)
+    }
+
+    // 10. Decryption failure
+    @Test
+    fun getOrCreatePassphrase_whenDecryptionFails_throwsException() {
+
+        prefs.edit()
+            .putString("encrypted_db_passphrase", "corrupted_data")
+            .putString("encrypted_db_passphrase_iv", "test_iv")
+            .commit()
+
+        val exception = Exception("Decryption failed")
+
+        every {
+            cryptoManager.decryptSafe("corrupted_data", "test_iv")
+        } returns CryptoResult.Error(exception)
+
+        val thrown = assertThrows(
+            IllegalArgumentException::class.java
+        ) {
+            passphraseManager.getOrCreatePassphrase()
+        }
+
+        assertEquals(
+            "Failed to decrypt BD passphrase",
+            thrown.message
+        )
+
+        assertSame(exception, thrown.cause)
+    }
+
+    // 11. Stored passphrase should not be plaintext
+    @Test
+    fun getOrCreatePassphrase_doesNotStorePlaintextPassphrase() {
+
+        every {
+            cryptoManager.encryptSafe(any())
+        } returns CryptoResult.Success(
+            EncryptedData("encrypted_value", "test_iv")
+        )
+
+        val passphrase =
+            passphraseManager.getOrCreatePassphrase()
+
+        val storedValue = prefs.getString(
+            "encrypted_db_passphrase",
+            null
+        )
+
+        val storedIv = prefs.getString(
+            "encrypted_db_passphrase_iv",
+            null
+        )
+
+        assertNotNull(storedValue)
+        assertNotNull(storedIv)
+
+        assertNotEquals(
+            Base64.encodeToString(passphrase, Base64.DEFAULT),
+            storedValue
+        )
     }
 
 }
