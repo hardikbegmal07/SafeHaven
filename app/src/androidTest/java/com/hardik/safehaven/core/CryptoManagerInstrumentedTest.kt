@@ -363,18 +363,18 @@ class CryptoManagerInstrumentedTest {
     }
 
     // TEST 17: Safe encryption handles failure
-//    @Test
-//    fun encryptSafe_whenEncryptionFails_returnsError() {
-//
-//        // Simulate an encryption failure by mocking encrypt().
-//        val cryptoManager = s(CryptoManager())
-//
-//        every { cryptoManager.encrypt(any<String>()) } throws
-//                RuntimeException("Encryption failed")
-//
-//        val result = cryptoManager.encryptSafe("test data")
-//
-//        assertTrue(result is CryptoResult.Error)
-//    }
+    //    @Test
+    //    fun encryptSafe_whenEncryptionFails_returnsError() {
+    //
+    //        // Simulate an encryption failure by mocking encrypt().
+    //        val cryptoManager = s(CryptoManager())
+    //
+    //        every { cryptoManager.encrypt(any<String>()) } throws
+    //                RuntimeException("Encryption failed")
+    //
+    //        val result = cryptoManager.encryptSafe("test data")
+    //
+    //        assertTrue(result is CryptoResult.Error)
+    //    }
 
 }
