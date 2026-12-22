@@ -25,6 +25,17 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/*
+
+    Next plan of action
+        1. PIN screen
+        2. CI/CD pipelines
+        3. MobSF report
+        4. Security check
+        5. Logo
+        6. Publish on Google Play Store
+
+ */
 class MainActivity : FragmentActivity() {
 
     private val authViewModel: AuthViewModel by viewModels()
